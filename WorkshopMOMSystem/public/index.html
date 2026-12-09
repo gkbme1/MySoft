@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>车间生产排程与线边物料协同软件 V1.0</title>
-  <!-- 引入 Vue 3 CDN (零构建直接运行) -->
-  <script src="https://unpkg.com/vue@3.4.21/dist/vue.global.prod.js"></script>
+  <!-- 引入本地 Vue 3 运行时 (零构建直接运行，支持车间内网离线部署) -->
+  <script src="/vendor/vue.global.prod.js"></script>
   <style>
     /*
      * 软件名称：车间生产排程与线边物料协同软件 V1.0
@@ -286,6 +286,18 @@
       z-index: 1200;
     }
     .toast-bar.err { background: #dc2626; }
+    /* OEE 指标进度条与日趋势热力单元格 */
+    .oee-bar-wrap { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
+    .oee-bar-label { width: 74px; color: #475569; }
+    .oee-bar-track { flex: 1; height: 12px; background: #e2e8f0; border-radius: 6px; overflow: hidden; }
+    .oee-bar-fill { height: 100%; border-radius: 6px; }
+    .oee-bar-val { width: 52px; text-align: right; font-weight: 700; color: #0f172a; }
+    .oee-card-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .oee-wc-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; background: #f8fafc; }
+    .oee-big { font-size: 30px; font-weight: 800; margin: 6px 0 10px; }
+    .heat-cell { text-align: center; font-weight: 600; border-radius: 4px; }
+    .reason-row { display: flex; align-items: center; gap: 8px; margin: 7px 0; font-size: 12.5px; }
+    .reason-name { width: 70px; color: #334155; }
   </style>
 </head>
 <body>
@@ -336,6 +348,13 @@
         </div>
         <div class="menu-item" :class="{ active: activeTab === 'shopfloor' }" @click="activeTab = 'shopfloor'">
           <span>4. 扫码投料防错与报工</span>
+        </div>
+        <div class="menu-item" :class="{ active: activeTab === 'equipment' }" @click="switchTab('equipment')">
+          <span>5. 设备停机与OEE分析</span>
+          <span v-if="downtime.active_count > 0" class="badge b-red">{{ downtime.active_count }}</span>
+        </div>
+        <div class="menu-item" :class="{ active: activeTab === 'mdm' }" @click="switchTab('mdm')">
+          <span>6. 物料主数据与BOM维护</span>
         </div>
       </div>
       <div class="sidebar-foot">
@@ -724,6 +743,279 @@
             </table>
           </div>
         </div>
+
+        <!-- ========== 视图 5：设备停机管理与 OEE 综合效率分析 ========== -->
+        <div v-if="activeTab === 'equipment'">
+          <div class="card">
+            <div class="card-head">
+              <span>产线工作中心设备综合效率 (OEE = 时间开动率 × 性能开动率 × 合格品率)</span>
+              <div class="toolbar">
+                <select v-model.number="oeeDays" class="select-ctrl" @change="loadEquipmentData">
+                  <option :value="3">近 3 天</option>
+                  <option :value="7">近 7 天</option>
+                  <option :value="14">近 14 天</option>
+                </select>
+                <span style="font-size:12px;color:#64748b;">考核目标 {{ oee.target }}% ｜ 世界级 {{ oee.world_class }}%</span>
+              </div>
+            </div>
+            <div class="oee-card-grid">
+              <div v-for="w in oee.items" :key="w.wc_code" class="oee-wc-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <strong style="font-size:13px;">{{ w.wc_name }}</strong>
+                  <span class="badge" :class="w.wc_status === '运行中' ? 'b-green' : 'b-red'">{{ w.wc_status }}</span>
+                </div>
+                <div class="oee-big" :style="{ color: oeeColor(w.oee) }">
+                  {{ w.oee }}% <span style="font-size:12px;font-weight:600;" class="badge" :class="levelClass(w.level)">{{ w.level }}</span>
+                </div>
+                <div class="oee-bar-wrap" v-for="k in oeeKeys" :key="k.key">
+                  <span class="oee-bar-label">{{ k.label }}</span>
+                  <div class="oee-bar-track"><div class="oee-bar-fill" :style="{ width: w[k.key] + '%', background: k.color }"></div></div>
+                  <span class="oee-bar-val">{{ w[k.key] }}%</span>
+                </div>
+                <div style="font-size:11.5px;color:#64748b;margin-top:8px;line-height:1.7;">
+                  计划 {{ w.planned_min }} min ｜ 停机 {{ w.downtime_min }} min ｜ 节拍 {{ w.std_cycle_sec }} s/件<br>
+                  合格 {{ w.good_qty }} 件 ｜ 不良 {{ w.defect_qty }} 件
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><span>逐日 OEE 趋势热力表 (%)</span></div>
+              <table class="mom-table">
+                <thead>
+                  <tr>
+                    <th>工作中心</th>
+                    <th v-for="d in oee.daily.dates" :key="d">{{ d.slice(5) }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="s in oee.daily.series" :key="s.wc_code">
+                    <td><strong>{{ s.wc_code }}</strong></td>
+                    <td v-for="(v, i) in s.values" :key="i" class="heat-cell" :style="heatStyle(v)">{{ v }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card">
+              <div class="card-head"><span>停机损失时间按原因分类 (分钟)</span><span style="font-size:12px;color:#64748b;">合计 {{ downtime.total_minutes }} min</span></div>
+              <div v-for="r in downtime.reason_stats" :key="r.reason" class="reason-row">
+                <span class="reason-name">{{ r.reason }}</span>
+                <div class="oee-bar-track"><div class="oee-bar-fill" :style="{ width: reasonWidth(r.minutes), background: '#f97316' }"></div></div>
+                <span class="oee-bar-val">{{ r.minutes }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><span>产线停机事件登记</span></div>
+              <form @submit.prevent="submitDowntime">
+                <div class="grid-2">
+                  <div class="field">
+                    <label>停机工作中心</label>
+                    <select v-model="dtForm.wc_code" class="select-ctrl" style="width:100%;">
+                      <option v-for="wc in overview.work_centers" :key="wc.wc_code" :value="wc.wc_code">{{ wc.wc_code }} {{ wc.wc_name }}</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>停机原因分类</label>
+                    <select v-model="dtForm.reason_category" class="select-ctrl" style="width:100%;">
+                      <option v-for="r in downtime.reasons" :key="r" :value="r">{{ r }}</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>停机现象描述</label>
+                  <input v-model="dtForm.description" placeholder="如：OP10 拧紧轴扭矩报警，等待设备维修" required />
+                </div>
+                <button type="submit" class="btn btn-indigo">登记停机并锁定产线状态</button>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-head"><span>班次产出登记 (OEE 数据源)</span></div>
+              <form @submit.prevent="submitShiftOutput">
+                <div class="grid-2">
+                  <div class="field">
+                    <label>工作中心</label>
+                    <select v-model="shiftForm.wc_code" class="select-ctrl" style="width:100%;">
+                      <option v-for="wc in overview.work_centers" :key="wc.wc_code" :value="wc.wc_code">{{ wc.wc_code }} {{ wc.wc_name }}</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>生产日期 / 班次</label>
+                    <div style="display:flex;gap:6px;">
+                      <input type="date" v-model="shiftForm.shift_date" required />
+                      <select v-model="shiftForm.shift_name" class="select-ctrl"><option>白班</option><option>夜班</option></select>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label>计划生产时间 (分钟)</label>
+                    <input type="number" v-model.number="shiftForm.planned_min" min="1" required />
+                  </div>
+                  <div class="field">
+                    <label>合格品 / 不良品数量</label>
+                    <div style="display:flex;gap:6px;">
+                      <input type="number" v-model.number="shiftForm.good_qty" min="0" required />
+                      <input type="number" v-model.number="shiftForm.defect_qty" min="0" required />
+                    </div>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-teal">保存班次产出</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><span>设备停机事件台账 (含停机中事件实时计时)</span></div>
+            <table class="mom-table">
+              <thead>
+                <tr>
+                  <th>停机单号</th>
+                  <th>工作中心</th>
+                  <th>原因分类</th>
+                  <th>停机现象描述</th>
+                  <th>开始时间</th>
+                  <th>恢复时间</th>
+                  <th>持续 (min)</th>
+                  <th>登记人</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="d in downtime.items" :key="d.dt_id">
+                  <td><strong>{{ d.dt_id }}</strong></td>
+                  <td>{{ d.wc_name }}</td>
+                  <td>{{ d.reason_category }}</td>
+                  <td>{{ d.description }}</td>
+                  <td>{{ d.start_time }}</td>
+                  <td>{{ d.end_time || '-' }}</td>
+                  <td>{{ d.duration_min }}</td>
+                  <td>{{ d.reporter }}</td>
+                  <td><span class="badge" :class="d.dt_status === '停机中' ? 'b-red' : 'b-green'">{{ d.dt_status }}</span></td>
+                  <td>
+                    <button v-if="d.dt_status === '停机中'" class="btn btn-teal btn-sm" @click="recoverDowntime(d.dt_id)">恢复生产</button>
+                    <span v-else style="color:#94a3b8;">已闭环</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ========== 视图 6：物料主数据与 BOM 结构维护 ========== -->
+        <div v-if="activeTab === 'mdm'">
+          <div class="card">
+            <div class="card-head">
+              <span>物料主数据台账 (成品 / 半成品 / 原材料 / 紧固件)</span>
+              <div class="toolbar">
+                <button class="btn btn-teal btn-sm" @click="showNewMatModal = true">+ 新增物料主数据</button>
+              </div>
+            </div>
+            <table class="mom-table">
+              <thead>
+                <tr>
+                  <th>物料编码</th>
+                  <th>物料名称</th>
+                  <th>规格型号</th>
+                  <th>物料类型</th>
+                  <th>单位</th>
+                  <th>线边安全库存</th>
+                  <th>配送响应 (min)</th>
+                  <th>线边在库量</th>
+                  <th>下级子项数</th>
+                  <th>被引用次数</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="m in materials.items" :key="m.mat_code">
+                  <td><strong>{{ m.mat_code }}</strong></td>
+                  <td>{{ m.mat_name }}</td>
+                  <td>{{ m.mat_spec }}</td>
+                  <td><span class="badge b-blue">{{ m.mat_type }}</span></td>
+                  <td>{{ m.unit }}</td>
+                  <td>{{ m.safety_stock }}</td>
+                  <td>{{ m.lead_time_min }}</td>
+                  <td :style="{ color: m.lineside_qty < m.safety_stock ? '#dc2626' : '#0f172a' }">{{ m.lineside_qty }}</td>
+                  <td>{{ m.child_cnt }}</td>
+                  <td>{{ m.used_cnt }}</td>
+                  <td><button class="btn btn-light btn-sm" @click="editSafetyStock(m)">调整安全库存</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><span>新增 BOM 结构行 (自动执行循环引用校验)</span></div>
+              <form @submit.prevent="submitBomLine">
+                <div class="grid-2">
+                  <div class="field">
+                    <label>父项物料 (成品/半成品)</label>
+                    <select v-model="bomForm.parent_code" class="select-ctrl" style="width:100%;">
+                      <option v-for="m in parentMaterials" :key="m.mat_code" :value="m.mat_code">{{ m.mat_code }} {{ m.mat_name }}</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>子项物料</label>
+                    <select v-model="bomForm.child_code" class="select-ctrl" style="width:100%;">
+                      <option v-for="m in materials.items" :key="m.mat_code" :value="m.mat_code">{{ m.mat_code }} {{ m.mat_name }}</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>单位用量</label>
+                    <input type="number" step="0.001" min="0.001" v-model.number="bomForm.qty_per_unit" required />
+                  </div>
+                  <div class="field">
+                    <label>工艺损耗率 (0 ~ 0.5)</label>
+                    <input type="number" step="0.001" min="0" max="0.5" v-model.number="bomForm.scrap_rate" required />
+                  </div>
+                </div>
+                <div class="field">
+                  <label>投料所属工序</label>
+                  <input v-model="bomForm.process_step" placeholder="如：OP40-终检包装" required />
+                </div>
+                <button type="submit" class="btn btn-indigo">校验并保存 BOM 行</button>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <span>BOM 结构行明细</span>
+                <select v-model="bomFilter" class="select-ctrl" @change="loadBomLines">
+                  <option value="">全部父项</option>
+                  <option v-for="m in parentMaterials" :key="m.mat_code" :value="m.mat_code">{{ m.mat_code }} {{ m.mat_name }}</option>
+                </select>
+              </div>
+              <table class="mom-table">
+                <thead>
+                  <tr>
+                    <th>行号</th>
+                    <th>父项</th>
+                    <th>子项</th>
+                    <th>单位用量</th>
+                    <th>损耗率</th>
+                    <th>工序</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="b in bomLines" :key="b.bom_id">
+                    <td>{{ b.bom_id }}</td>
+                    <td>{{ b.parent_code }}</td>
+                    <td>{{ b.child_code }} {{ b.child_name }}</td>
+                    <td>{{ b.qty_per_unit }} {{ b.unit }}</td>
+                    <td>{{ (b.scrap_rate * 100).toFixed(1) }}%</td>
+                    <td>{{ b.process_step }}</td>
+                    <td><button class="btn btn-light btn-sm" @click="removeBomLine(b)">删除</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -780,6 +1072,51 @@
     </div>
   </div>
 
+  <!-- 新增物料主数据弹窗 -->
+  <div v-if="showNewMatModal" class="modal-overlay">
+    <div class="modal-box">
+      <h3 style="margin-bottom:14px;">新增物料主数据</h3>
+      <form @submit.prevent="createMaterial">
+        <div class="grid-2">
+          <div class="field">
+            <label>物料编码 (如 RAW-104)</label>
+            <input v-model="newMat.mat_code" required />
+          </div>
+          <div class="field">
+            <label>物料名称</label>
+            <input v-model="newMat.mat_name" required />
+          </div>
+          <div class="field">
+            <label>规格型号</label>
+            <input v-model="newMat.mat_spec" required />
+          </div>
+          <div class="field">
+            <label>物料类型</label>
+            <select v-model="newMat.mat_type" class="select-ctrl" style="width:100%;">
+              <option v-for="t in materials.mat_types" :key="t" :value="t">{{ t }}</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>计量单位</label>
+            <input v-model="newMat.unit" required />
+          </div>
+          <div class="field">
+            <label>线边安全库存</label>
+            <input type="number" min="0" v-model.number="newMat.safety_stock" required />
+          </div>
+          <div class="field">
+            <label>仓库配送响应时间 (分钟)</label>
+            <input type="number" min="1" v-model.number="newMat.lead_time_min" required />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;">
+          <button type="button" class="btn btn-light" @click="showNewMatModal = false">取消</button>
+          <button type="submit" class="btn btn-teal">保存物料</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- 关于软件弹窗 -->
   <div v-if="aboutInfo" class="modal-overlay">
     <div class="modal-box" style="width:450px;">
@@ -787,7 +1124,9 @@
       <p style="margin-bottom:8px;"><strong>软件名称：</strong>{{ aboutInfo.full_title }}</p>
       <p style="margin-bottom:8px;"><strong>发布版本：</strong>{{ aboutInfo.version }} (正式版)</p>
       <p style="margin-bottom:8px;"><strong>功能定位：</strong>车间有限能力排程、多层级BOM齐套校验与线边看板协同</p>
-      <p style="margin-bottom:14px;"><strong>参考标准：</strong>{{ aboutInfo.standard_ref }}</p>
+      <p style="margin-bottom:8px;"><strong>技术架构：</strong>{{ aboutInfo.architecture }}</p>
+      <p style="margin-bottom:8px;"><strong>参考标准：</strong>{{ aboutInfo.standard_ref }}</p>
+      <p style="margin-bottom:14px;"><strong>著作权人：</strong>{{ aboutInfo.developer }}</p>
       <div style="text-align:right;">
         <button class="btn btn-teal" @click="aboutInfo = null">确 定</button>
       </div>
@@ -811,8 +1150,26 @@ createApp({
         schedule: "车间有限能力排程与生产工单总控",
         bom: "多层级 BOM 树形递归展开与线边齐套性校验",
         lineside: "线边库储位库存监控与看板拉动配送协同",
-        shopfloor: "现场扫码上料防错 (Poka-Yoke) 与工序完工报工"
+        shopfloor: "现场扫码上料防错 (Poka-Yoke) 与工序完工报工",
+        equipment: "产线设备停机管理与 OEE 设备综合效率分析",
+        mdm: "物料主数据管理与多层级 BOM 结构维护"
       },
+      oeeDays: 7,
+      oee: { target: 75, world_class: 85, items: [], daily: { dates: [], series: [] } },
+      oeeKeys: [
+        { key: "availability", label: "时间开动率", color: "#0ea5e9" },
+        { key: "performance", label: "性能开动率", color: "#6366f1" },
+        { key: "quality", label: "合格品率", color: "#10b981" }
+      ],
+      downtime: { reasons: [], total_minutes: 0, active_count: 0, reason_stats: [], items: [] },
+      dtForm: { wc_code: "WC-ASM-01", reason_category: "设备故障", description: "" },
+      shiftForm: { wc_code: "WC-ASM-01", shift_date: "", shift_name: "白班", planned_min: 480, good_qty: 140, defect_qty: 2 },
+      materials: { mat_types: [], items: [] },
+      bomLines: [],
+      bomFilter: "",
+      bomForm: { parent_code: "FG-3001", child_code: "RAW-103", qty_per_unit: 1, scrap_rate: 0.01, process_step: "OP40-终检包装" },
+      showNewMatModal: false,
+      newMat: { mat_code: "RAW-104", mat_name: "伺服电机编码器线缆", mat_spec: "8芯屏蔽 / 1.5m", mat_type: "原材料(RAW)", unit: "根", safety_stock: 80, lead_time_min: 20 },
       overview: { orders: [], work_centers: [], materials: [], low_stock_count: 0, pending_pull_count: 0 },
       bomQuery: { product_code: "FG-3001", qty: 100 },
       bomTree: [],
@@ -852,6 +1209,9 @@ createApp({
       };
       walk(this.bomTree);
       return result;
+    },
+    parentMaterials() {
+      return this.materials.items.filter(m => m.mat_type === "成品(FG)" || m.mat_type === "半成品(SFG)");
     }
   },
   methods: {
@@ -897,6 +1257,7 @@ createApp({
       if (!this.kittingReport) {
         this.kittingReport = await this.request("/api/work-orders/WO-202611-02/kitting");
       }
+      this.downtime = await this.request(`/api/equipment/downtime?days=${this.oeeDays}`);
     },
     async runAutoSchedule() {
       const res = await this.request("/api/schedule/auto-run", {
@@ -977,6 +1338,126 @@ createApp({
     },
     async openAbout() {
       this.aboutInfo = await this.request("/api/system/about");
+    },
+    async switchTab(tab) {
+      this.activeTab = tab;
+      if (tab === "equipment") await this.loadEquipmentData();
+      if (tab === "mdm") await this.loadMdmData();
+    },
+    // ---------- 设备停机与 OEE ----------
+    async loadEquipmentData() {
+      this.oee = await this.request(`/api/equipment/oee?days=${this.oeeDays}`);
+      this.downtime = await this.request(`/api/equipment/downtime?days=${this.oeeDays}`);
+      this.overview = await this.request("/api/overview");
+      if (!this.shiftForm.shift_date) {
+        const d = new Date(Date.now() - 86400000);
+        this.shiftForm.shift_date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      }
+    },
+    oeeColor(v) {
+      if (v >= this.oee.world_class) return "#059669";
+      if (v >= this.oee.target) return "#2563eb";
+      return "#dc2626";
+    },
+    levelClass(level) {
+      return level === "世界级" ? "b-green" : (level === "达标" ? "b-blue" : "b-red");
+    },
+    heatStyle(v) {
+      const bg = v >= this.oee.world_class ? "#d1fae5" : (v >= this.oee.target ? "#dbeafe" : "#fee2e2");
+      return { background: bg, color: this.oeeColor(v) };
+    },
+    reasonWidth(minutes) {
+      const max = Math.max(1, ...this.downtime.reason_stats.map(r => r.minutes));
+      return `${(minutes / max * 100).toFixed(1)}%`;
+    },
+    async submitDowntime() {
+      try {
+        const res = await this.request("/api/equipment/downtime", {
+          method: "POST",
+          body: JSON.stringify({ ...this.dtForm, reporter: this.currentUser.real_name.split("（")[0] })
+        });
+        this.dtForm.description = "";
+        await this.loadEquipmentData();
+        this.notify(`停机事件 ${res.dt_id} 已登记，产线状态已切换为停机`);
+      } catch (e) {
+        this.notify(e.message, true);
+      }
+    },
+    async recoverDowntime(dtId) {
+      try {
+        const res = await this.request(`/api/equipment/downtime/${dtId}/recover`, { method: "POST" });
+        await this.loadEquipmentData();
+        this.notify(`停机事件 ${dtId} 已恢复生产，本次停机 ${res.duration_min} 分钟`);
+      } catch (e) {
+        this.notify(e.message, true);
+      }
+    },
+    async submitShiftOutput() {
+      try {
+        await this.request("/api/equipment/shift-output", {
+          method: "POST",
+          body: JSON.stringify({ ...this.shiftForm, recorder: this.currentUser.real_name.split("（")[0] })
+        });
+        await this.loadEquipmentData();
+        this.notify(`${this.shiftForm.shift_date} ${this.shiftForm.shift_name} 产出已保存，OEE 已重新核算`);
+      } catch (e) {
+        this.notify(e.message, true);
+      }
+    },
+    // ---------- 物料主数据与 BOM ----------
+    async loadMdmData() {
+      this.materials = await this.request("/api/mdm/materials");
+      await this.loadBomLines();
+    },
+    async loadBomLines() {
+      const res = await this.request(`/api/mdm/bom-lines?parent_code=${encodeURIComponent(this.bomFilter)}`);
+      this.bomLines = res.items;
+    },
+    async createMaterial() {
+      try {
+        await this.request("/api/mdm/materials", { method: "POST", body: JSON.stringify(this.newMat) });
+        this.showNewMatModal = false;
+        await this.loadMdmData();
+        this.overview = await this.request("/api/overview");
+        this.notify(`物料 ${this.newMat.mat_code} 已加入物料主数据`);
+      } catch (e) {
+        this.notify(e.message, true);
+      }
+    },
+    async editSafetyStock(m) {
+      const val = prompt(`请输入物料 [${m.mat_code} ${m.mat_name}] 新的线边安全库存：`, m.safety_stock);
+      if (val === null || val === "") return;
+      try {
+        await this.request(`/api/mdm/materials/${m.mat_code}`, {
+          method: "PATCH",
+          body: JSON.stringify({ safety_stock: Number(val), lead_time_min: m.lead_time_min })
+        });
+        await this.loadMdmData();
+        this.notify(`物料 ${m.mat_code} 安全库存已调整为 ${val}`);
+      } catch (e) {
+        this.notify(e.message, true);
+      }
+    },
+    async submitBomLine() {
+      try {
+        const res = await this.request("/api/mdm/bom-lines", { method: "POST", body: JSON.stringify(this.bomForm) });
+        await this.loadMdmData();
+        await this.loadBomTree();
+        this.notify(`BOM 行 #${res.bom_id} 已保存，多层级 BOM 树校验通过`);
+      } catch (e) {
+        this.notify(e.message, true);
+      }
+    },
+    async removeBomLine(b) {
+      if (!confirm(`确认删除 BOM 行 #${b.bom_id}（${b.parent_code} → ${b.child_code}）？`)) return;
+      try {
+        await this.request(`/api/mdm/bom-lines/${b.bom_id}`, { method: "DELETE" });
+        await this.loadMdmData();
+        await this.loadBomTree();
+        this.notify(`BOM 行 #${b.bom_id} 已删除`);
+      } catch (e) {
+        this.notify(e.message, true);
+      }
     }
   }
 }).mount("#app");

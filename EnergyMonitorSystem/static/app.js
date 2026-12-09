@@ -12,7 +12,10 @@ const AppState = {
         trend: null,
         mediumPie: null,
         touBar: null,
-        workshopBar: null
+        workshopBar: null,
+        budgetBar: null,
+        carbonTrend: null,
+        carbonScope: null
     }
 };
 
@@ -27,7 +30,10 @@ function showToast(message) {
 
 async function apiRequest(url, options = {}) {
     const resp = await fetch(url, {
-        headers: { "Content-Type": "application/json" },
+        headers: {
+            "Content-Type": "application/json",
+            "X-Operator": AppState.currentUser ? AppState.currentUser.username : "anonymous"
+        },
         ...options
     });
     const data = await resp.json();
@@ -61,6 +67,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
         });
         AppState.currentUser = res.user;
         document.getElementById("current-user-name").textContent = `${res.user.real_name} (${res.user.department})`;
+        document.getElementById("link-export-report").href = `/api/export/report?operator=${encodeURIComponent(res.user.username)}`;
         document.getElementById("login-overlay").classList.add("hidden");
         document.getElementById("app-shell").classList.remove("hidden");
         initCharts();
@@ -94,6 +101,9 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
         if (target === "workshop") await loadWorkshopData();
         if (target === "alarms") await loadAlarmsData();
         if (target === "projects") await loadProjectsData();
+        if (target === "budget") await loadBudgetData();
+        if (target === "carbon") await loadCarbonData();
+        if (target === "admin") await loadAdminData();
     });
 });
 
@@ -108,6 +118,9 @@ function initCharts() {
     AppState.charts.mediumPie = echarts.init(document.getElementById("chart-medium-pie"));
     AppState.charts.touBar = echarts.init(document.getElementById("chart-tou-bar"));
     AppState.charts.workshopBar = echarts.init(document.getElementById("chart-workshop-bar"));
+    AppState.charts.budgetBar = echarts.init(document.getElementById("chart-budget-bar"));
+    AppState.charts.carbonTrend = echarts.init(document.getElementById("chart-carbon-trend"));
+    AppState.charts.carbonScope = echarts.init(document.getElementById("chart-carbon-scope"));
 
     window.addEventListener("resize", () => {
         Object.values(AppState.charts).forEach((c) => c && c.resize());
@@ -494,7 +507,9 @@ document.getElementById("btn-about").addEventListener("click", async () => {
         <p><strong>软件名称：</strong>${info.full_title}</p>
         <p><strong>发布版本：</strong>${info.version} (正式版)</p>
         <p><strong>功能定位：</strong>多能源介质实时监测、分时电费核算与车间单耗对标分析</p>
+        <p><strong>技术架构：</strong>${info.architecture}</p>
         <p><strong>执行标准：</strong>${info.standard_ref}</p>
+        <p><strong>著作权人：</strong>${info.developer}</p>
         <p><strong>服务时间：</strong>${info.server_time}</p>
     `;
     openModal("modal-about");

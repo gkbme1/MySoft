@@ -5,7 +5,8 @@
 版权声明：Copyright (c) 2026 李贵书 版权所有
 功能描述：基于PySide6构建桌面客户端，集成用户登录认证、SPC统计过程控制分析
           （Xbar-R双联控制图、Cpk指数计算与实时样本录入）、全流程正反向质量
-          谱系追溯、IQC/IPQC/OQC检验执行登记、检验标准库管理及不合格品NC/CAPA闭环。
+          谱系追溯、IQC/IPQC/OQC检验执行登记、检验标准库管理、不合格品NC/CAPA闭环、
+          供应商质量绩效评价、计量器具校准管理及缺陷柏拉图分析。
 """
 
 import sys
@@ -30,9 +31,11 @@ import matplotlib.pyplot as plt
 
 from qms_models import QualityDatabase
 from spc_analytics import SPCAnalyticsEngine
+from qms_quality_service import QualityExtensionService
+from qms_extension_tabs import SupplierEvaluationTab, GaugeCalibrationTab, DefectParetoTab
 
 # 配置 Matplotlib 中文字体支持，避免图表中文显示为方块
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
+plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "WenQuanYi Zen Hei", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 
 SOFTWARE_NAME = "生产全流程质量追溯与SPC分析平台"
@@ -67,7 +70,7 @@ QTabWidget::pane {
 QTabBar::tab {
     background-color: #e2e8f0;
     color: #334155;
-    padding: 9px 18px;
+    padding: 9px 13px;
     margin-right: 3px;
     border-top-left-radius: 4px;
     border-top-right-radius: 4px;
@@ -282,9 +285,10 @@ class QualityMainWindow(QMainWindow):
         self.db = db
         self.engine = engine
         self.user_info = user_info
+        self.ext_service = QualityExtensionService(db)
 
         self.setWindowTitle(f"{SOFTWARE_NAME} {SOFTWARE_VERSION}")
-        self.resize(1340, 820)
+        self.resize(1600, 900)
         self._init_ui()
         self._refresh_all()
 
@@ -334,6 +338,12 @@ class QualityMainWindow(QMainWindow):
         self.tabs.addTab(self._build_inspection_tab(), "3. IQC/IPQC/OQC检验执行台账")
         self.tabs.addTab(self._build_nc_tab(), "4. 不合格品评审与CAPA闭环")
         self.tabs.addTab(self._build_standards_tab(), "5. 关键质量特性(CTQ)标准库")
+        self.supplier_tab = SupplierEvaluationTab(self.ext_service)
+        self.gauge_tab = GaugeCalibrationTab(self.ext_service, self.user_info)
+        self.pareto_tab = DefectParetoTab(self.ext_service, self.user_info, self._list_batch_numbers())
+        self.tabs.addTab(self.supplier_tab, "6. 供应商质量绩效")
+        self.tabs.addTab(self.gauge_tab, "7. 计量器具校准")
+        self.tabs.addTab(self.pareto_tab, "8. 缺陷柏拉图分析")
 
         c_layout.addWidget(self.tabs)
         root_layout.addWidget(content_wrap)
@@ -543,6 +553,13 @@ class QualityMainWindow(QMainWindow):
         return page
 
     # ==================== 数据加载与业务交互处理 ====================
+
+    def _list_batch_numbers(self):
+        """获取全部生产批次号，供缺陷登记下拉框使用"""
+        with self.db.connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT batch_no FROM production_batches ORDER BY create_time DESC;")
+            return [r["batch_no"] for r in cur.fetchall()]
 
     def _refresh_all(self):
         self._load_standards_and_combos()
@@ -767,6 +784,7 @@ class QualityMainWindow(QMainWindow):
 
         self._load_nc_table()
         self._run_trace_search()
+        self.supplier_tab.refresh()
         QMessageBox.information(self, "闭环成功", f"不合格品评审单 [{nc_id}] 已完成 CAPA 验证并关闭。")
 
     def _show_about_dialog(self):
@@ -776,9 +794,9 @@ class QualityMainWindow(QMainWindow):
             f"<b>软件名称：</b>{SOFTWARE_NAME} {SOFTWARE_VERSION}<br>"
             f"<b>发布版本：</b>{SOFTWARE_VERSION} (正式版)<br>"
             f"<b>功能定位：</b>全流程质量检验协同、Xbar-R过程能力评估与批次谱系追溯<br>"
-            f"<b>执行标准：</b>GB/T 4091-2001 常规控制图 / ISO 22514 过程能力评估"
-            f"<b>功能定位：</b>全流程质量检验协同、Xbar-R过程能力评估与批次谱系追溯<br>"
-            f"<b>执行标准：</b>GB/T 4091-2001 常规控制图 / ISO 22514 过程能力评估"
+            f"<b>技术架构：</b>Python + PySide6 桌面GUI + Matplotlib + SQLite<br>"
+            f"<b>执行标准：</b>GB/T 4091-2001 常规控制图 / ISO 22514 过程能力评估<br>"
+            f"<b>著作权人：</b>{COPYRIGHT_OWNER}"
         )
 
 

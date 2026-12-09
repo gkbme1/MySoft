@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>工厂综合能源监测与能效分析系统 V1.0</title>
     <link rel="stylesheet" href="/static/style.css">
-    <!-- 引入 ECharts 5 CDN 用于渲染工业能效图表 -->
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <!-- 引入本地 ECharts 5 图表库（支持厂区内网离线部署） -->
+    <script src="/static/vendor/echarts.min.js"></script>
 </head>
 <body>
     <!-- ==================== 1. 系统身份登录遮罩层 ==================== -->
@@ -52,6 +52,9 @@
                     越限告警中心 <span id="nav-alarm-badge" class="badge-danger">0</span>
                 </button>
                 <button class="nav-btn" data-view="projects">节能技改评估</button>
+                <button class="nav-btn" data-view="budget">能耗预算管控</button>
+                <button class="nav-btn" data-view="carbon">碳排放核算</button>
+                <button class="nav-btn" data-view="admin">系统管理</button>
             </nav>
 
             <div class="topbar-right">
@@ -78,7 +81,7 @@
                             <option value="1" selected>近 24 小时 (今日实时)</option>
                             <option value="7">近 7 天汇总</option>
                         </select>
-                        <a href="/api/export/report" class="btn-outline" target="_blank">导出能效报表 (CSV)</a>
+                        <a href="/api/export/report" id="link-export-report" class="btn-outline" target="_blank">导出能效报表 (CSV)</a>
                     </div>
                 </div>
 
@@ -336,6 +339,217 @@
                     </table>
                 </div>
             </section>
+
+            <!-- ========== 视图 7：能耗预算管控 ========== -->
+            <section id="view-budget" class="view-section">
+                <div class="toolbar-row">
+                    <div class="section-heading">车间分介质月度能耗预算编制与执行进度跟踪</div>
+                    <div class="filter-controls">
+                        <label>预算月份：</label>
+                        <input type="month" id="budget-month-input" class="select-dark">
+                        <button id="btn-budget-query" class="btn-outline">查询</button>
+                        <button id="btn-open-add-budget" class="btn-primary">+ 编制/调整预算</button>
+                    </div>
+                </div>
+
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-label">本月预算总费用</div>
+                        <div class="kpi-value" id="budget-kpi-total">¥ 0.00</div>
+                        <div class="kpi-foot">预算条目：<span id="budget-kpi-count">0</span> 项</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">本月累计实际费用</div>
+                        <div class="kpi-value text-amber" id="budget-kpi-actual">¥ 0.00</div>
+                        <div class="kpi-foot">总体执行率：<span id="budget-kpi-rate" class="text-cyan">0.0%</span></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">月末预测总费用</div>
+                        <div class="kpi-value text-emerald" id="budget-kpi-forecast">¥ 0.00</div>
+                        <div class="kpi-foot">按已运行天数线性外推至月末</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">临界预警 / 预计超支条目</div>
+                        <div class="kpi-value text-red" id="budget-kpi-warn">0</div>
+                        <div class="kpi-foot">预测执行率 ≥ 90% 预警，&gt; 100% 判定超支</div>
+                    </div>
+                </div>
+
+                <div class="panel-box">
+                    <div class="panel-header"><span>各车间预算执行率与月末预测执行率对比 (%)</span></div>
+                    <div id="chart-budget-bar" class="chart-canvas-sm"></div>
+                </div>
+
+                <div class="panel-box">
+                    <div class="panel-header"><span>月度能耗预算执行明细台账</span></div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>生产车间</th>
+                                <th>能源介质</th>
+                                <th>预算消耗量</th>
+                                <th>预算费用 (元)</th>
+                                <th>累计实际消耗</th>
+                                <th>实际费用 (元)</th>
+                                <th>当前执行率</th>
+                                <th>月末预测消耗</th>
+                                <th>预测执行率</th>
+                                <th>执行状态</th>
+                                <th>编制人</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-budget"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- ========== 视图 8：碳排放核算 ========== -->
+            <section id="view-carbon" class="view-section">
+                <div class="toolbar-row">
+                    <div class="section-heading">工厂二氧化碳排放核算与碳排放强度分析</div>
+                    <div class="filter-controls">
+                        <label>核算周期：</label>
+                        <select id="carbon-days-select" class="select-dark">
+                            <option value="1">近 1 天</option>
+                            <option value="3">近 3 天</option>
+                            <option value="7" selected>近 7 天</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-label">周期碳排放总量</div>
+                        <div class="kpi-value text-emerald" id="carbon-kpi-total">0.000 <span class="unit">tCO₂</span></div>
+                        <div class="kpi-foot">按各介质排放因子核算</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">日均碳排放量</div>
+                        <div class="kpi-value" id="carbon-kpi-daily">0.000 <span class="unit">tCO₂/d</span></div>
+                        <div class="kpi-foot">按自然日分组统计</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">单位产品碳排放强度</div>
+                        <div class="kpi-value text-amber" id="carbon-kpi-intensity">0.000</div>
+                        <div class="kpi-foot">kgCO₂ / 单位合格产量</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">范围一 / 范围二排放占比</div>
+                        <div class="kpi-value text-cyan" id="carbon-kpi-scope">0% / 0%</div>
+                        <div class="kpi-foot">直接燃烧排放 / 外购电力热力排放</div>
+                    </div>
+                </div>
+
+                <div class="chart-row-2">
+                    <div class="panel-box flex-2">
+                        <div class="panel-header"><span>逐日二氧化碳排放量趋势 (tCO₂)</span></div>
+                        <div id="chart-carbon-trend" class="chart-canvas"></div>
+                    </div>
+                    <div class="panel-box flex-1">
+                        <div class="panel-header"><span>排放核算范围构成</span></div>
+                        <div id="chart-carbon-scope" class="chart-canvas"></div>
+                    </div>
+                </div>
+
+                <div class="chart-row-2">
+                    <div class="panel-box flex-1">
+                        <div class="panel-header"><span>分能源介质碳排放核算明细</span></div>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>能源介质</th>
+                                    <th>核算范围</th>
+                                    <th>消耗量</th>
+                                    <th>排放因子 (kgCO₂/单位)</th>
+                                    <th>排放量 (tCO₂)</th>
+                                    <th>占比</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-carbon-medium"></tbody>
+                        </table>
+                    </div>
+                    <div class="panel-box flex-1">
+                        <div class="panel-header"><span>分车间碳排放与强度对比</span></div>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>生产车间</th>
+                                    <th>排放量 (tCO₂)</th>
+                                    <th>占比</th>
+                                    <th>合格产量</th>
+                                    <th>碳排放强度</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-carbon-workshop"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== 视图 9：系统管理 ========== -->
+            <section id="view-admin" class="view-section">
+                <div class="toolbar-row">
+                    <div class="section-heading">操作员账号权限维护与系统操作审计日志</div>
+                    <div class="filter-controls">
+                        <button id="btn-open-add-user" class="btn-primary">+ 新增操作员账号</button>
+                    </div>
+                </div>
+
+                <div class="panel-box">
+                    <div class="panel-header"><span>操作员账号台账</span></div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>序号</th>
+                                <th>登录账号</th>
+                                <th>姓名</th>
+                                <th>所属部门</th>
+                                <th>角色权限</th>
+                                <th>最近登录时间</th>
+                                <th>账号状态</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-users"></tbody>
+                    </table>
+                </div>
+
+                <div class="panel-box">
+                    <div class="panel-header">
+                        <span>系统操作审计日志</span>
+                        <div class="inline-controls">
+                            <select id="log-module-select" class="select-dark-sm">
+                                <option value="ALL">全部功能模块</option>
+                                <option value="系统登录">系统登录</option>
+                                <option value="实时采集">实时采集</option>
+                                <option value="表计台账">表计台账</option>
+                                <option value="告警中心">告警中心</option>
+                                <option value="节能技改">节能技改</option>
+                                <option value="预算管理">预算管理</option>
+                                <option value="报表导出">报表导出</option>
+                                <option value="系统管理">系统管理</option>
+                            </select>
+                            <input type="text" id="log-keyword-input" class="select-dark-sm" placeholder="账号/内容关键字">
+                            <button id="btn-log-query" class="btn-sm">检索</button>
+                        </div>
+                    </div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>日志编号</th>
+                                <th>操作时间</th>
+                                <th>操作账号</th>
+                                <th>功能模块</th>
+                                <th>操作类型</th>
+                                <th>操作内容</th>
+                                <th>客户端地址</th>
+                                <th>结果</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-logs"></tbody>
+                    </table>
+                </div>
+            </section>
         </main>
 
         <footer class="app-footer">
@@ -470,6 +684,93 @@
         </div>
     </div>
 
+    <!-- 编制/调整月度能耗预算弹窗 -->
+    <div id="modal-add-budget" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>编制 / 调整月度能耗预算</h3>
+                <button class="modal-close" data-close="modal-add-budget">×</button>
+            </div>
+            <form id="form-add-budget" class="modal-body">
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label>预算月份</label>
+                        <input type="month" name="plan_month" required>
+                    </div>
+                    <div class="form-group">
+                        <label>生产车间</label>
+                        <select name="workshop_id" class="select-dark">
+                            <option value="WS-01">一车间（冲压与机加工）</option>
+                            <option value="WS-02">二车间（热处理与涂装）</option>
+                            <option value="WS-03">三车间（精密装配）</option>
+                            <option value="WS-04">公辅动力站</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>能源介质</label>
+                        <select name="medium_code" class="select-dark">
+                            <option value="ELEC">工业电力 (kWh)</option>
+                            <option value="GAS">管道天然气 (Nm³)</option>
+                            <option value="STEAM">饱和蒸汽 (t)</option>
+                            <option value="WATER">工业软化水 (m³)</option>
+                            <option value="AIR">压缩空气 (Nm³)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>预算消耗量（实物量）</label>
+                        <input type="number" step="0.1" min="0.1" name="budget_qty" value="50000" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>编制说明</label>
+                    <input type="text" name="remark" placeholder="如：本月新增夜班排产，电力预算上调 8%">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-ghost" data-close="modal-add-budget">取消</button>
+                    <button type="submit" class="btn-primary">保存预算</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 新增操作员账号弹窗 -->
+    <div id="modal-add-user" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>新增操作员账号</h3>
+                <button class="modal-close" data-close="modal-add-user">×</button>
+            </div>
+            <form id="form-add-user" class="modal-body">
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label>登录账号（字母/数字/下划线）</label>
+                        <input type="text" name="username" placeholder="如：energy_wang" required>
+                    </div>
+                    <div class="form-group">
+                        <label>初始登录口令（不少于6位）</label>
+                        <input type="password" name="password" value="123456" required>
+                    </div>
+                    <div class="form-group">
+                        <label>真实姓名</label>
+                        <input type="text" name="real_name" placeholder="如：王强（能源工程师）" required>
+                    </div>
+                    <div class="form-group">
+                        <label>所属部门</label>
+                        <input type="text" name="department" value="动力能源部" required>
+                    </div>
+                    <div class="form-group">
+                        <label>角色权限</label>
+                        <select name="role_name" id="user-role-select" class="select-dark"></select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-ghost" data-close="modal-add-user">取消</button>
+                    <button type="submit" class="btn-primary">创建账号</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- 关于软件弹窗（软著版本核验专用） -->
     <div id="modal-about" class="modal-backdrop hidden">
         <div class="modal-card modal-sm">
@@ -488,5 +789,6 @@
 
     <div id="toast-msg" class="toast-msg hidden"></div>
     <script src="/static/app.js"></script>
+    <script src="/static/planning.js"></script>
 </body>
 </html>

@@ -4,13 +4,15 @@
  * 版权声明：Copyright (c) 2026 李贵书 版权所有
  * 功能描述：提供操作员登录、车间制造驾驶舱指标、多层级BOM递归树查询、
  *           工单新增与有限能力排程、线边库安全库存预警、看板拉动补料闭环
- *           以及现场扫码投料防错与工序报工接口。
+ *           现场扫码投料防错与工序报工、设备停机登记与OEE综合效率分析、
+ *           物料主数据维护及BOM结构行维护接口。
  */
 
 const path = require("path");
 const express = require("express");
 const MomDatabase = require("./mom_db");
 const MomSynergyEngine = require("./mom_engine");
+const { MomEquipmentService } = require("./mom_equipment");
 
 const APP_NAME = "车间生产排程与线边物料协同软件";
 const APP_VERSION = "V1.0";
@@ -23,6 +25,7 @@ app.use(express.static(path.join(__dirname, "public")));
 
 const db = new MomDatabase();
 const engine = new MomSynergyEngine(db);
+const equipService = new MomEquipmentService(db, engine);
 
 // ==================== 1. 系统元数据与认证接口 ====================
 
@@ -304,9 +307,120 @@ app.post("/api/shopfloor/report-output", async (req, res) => {
   }
 });
 
+// ==================== 7. 设备停机管理与 OEE 综合效率 ====================
+
+app.get("/api/equipment/downtime", async (req, res) => {
+  try {
+    const days = Math.min(30, Math.max(1, Number(req.query.days) || 7));
+    res.json(await equipService.listDowntime(days));
+  } catch (err) {
+    res.status(500).json({ detail: err.message });
+  }
+});
+
+app.post("/api/equipment/downtime", async (req, res) => {
+  try {
+    const { wc_code, reason_category, description, reporter } = req.body;
+    if (!description || description.trim().length < 2) {
+      return res.status(400).json({ detail: "请填写停机现象描述" });
+    }
+    const dtId = await equipService.reportDowntime({
+      wc_code, reason_category, description: description.trim(), reporter: reporter || "现场操作员"
+    });
+    res.json({ status: "success", dt_id: dtId });
+  } catch (err) {
+    res.status(400).json({ detail: err.message });
+  }
+});
+
+app.post("/api/equipment/downtime/:dtId/recover", async (req, res) => {
+  try {
+    res.json({ status: "success", ...(await equipService.recoverDowntime(req.params.dtId)) });
+  } catch (err) {
+    res.status(400).json({ detail: err.message });
+  }
+});
+
+app.get("/api/equipment/oee", async (req, res) => {
+  try {
+    const days = Math.min(30, Math.max(1, Number(req.query.days) || 7));
+    res.json(await equipService.calculateOee(days));
+  } catch (err) {
+    res.status(500).json({ detail: err.message });
+  }
+});
+
+app.post("/api/equipment/shift-output", async (req, res) => {
+  try {
+    await equipService.recordShiftOutput(req.body);
+    res.json({ status: "success" });
+  } catch (err) {
+    res.status(400).json({ detail: err.message });
+  }
+});
+
+// ==================== 8. 物料主数据与 BOM 结构维护 ====================
+
+app.get("/api/mdm/materials", async (req, res) => {
+  try {
+    res.json(await equipService.listMaterials());
+  } catch (err) {
+    res.status(500).json({ detail: err.message });
+  }
+});
+
+app.post("/api/mdm/materials", async (req, res) => {
+  try {
+    await equipService.createMaterial(req.body);
+    res.json({ status: "success", mat_code: req.body.mat_code });
+  } catch (err) {
+    res.status(400).json({ detail: err.message });
+  }
+});
+
+app.patch("/api/mdm/materials/:matCode", async (req, res) => {
+  try {
+    const { safety_stock, lead_time_min } = req.body;
+    if (!(Number(safety_stock) >= 0) || !(Number(lead_time_min) > 0)) {
+      return res.status(400).json({ detail: "安全库存须 ≥ 0，配送响应时间须 > 0" });
+    }
+    await equipService.updateSafetyStock(req.params.matCode, safety_stock, lead_time_min);
+    res.json({ status: "success" });
+  } catch (err) {
+    res.status(400).json({ detail: err.message });
+  }
+});
+
+app.get("/api/mdm/bom-lines", async (req, res) => {
+  try {
+    res.json({ items: await equipService.listBomLines(req.query.parent_code || "") });
+  } catch (err) {
+    res.status(500).json({ detail: err.message });
+  }
+});
+
+app.post("/api/mdm/bom-lines", async (req, res) => {
+  try {
+    const bomId = await equipService.addBomLine(req.body);
+    res.json({ status: "success", bom_id: bomId });
+  } catch (err) {
+    res.status(400).json({ detail: err.message });
+  }
+});
+
+app.delete("/api/mdm/bom-lines/:bomId", async (req, res) => {
+  try {
+    await equipService.deleteBomLine(req.params.bomId);
+    res.json({ status: "success" });
+  } catch (err) {
+    res.status(400).json({ detail: err.message });
+  }
+});
+
 // ==================== 启动初始化 ====================
 
 db.init()
+  .then(() => equipService.init())
   .then(() => {
     app.listen(PORT, "127.0.0.1", () => {
       console.log("============================================================");
