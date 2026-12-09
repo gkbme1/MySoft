@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>车间生产排程与线边物料协同软件 V1.0</title>
+  <!-- 引入 Vue 3 CDN (零构建直接运行) -->
+  <script src="https://unpkg.com/vue@3.4.21/dist/vue.global.prod.js"></script>
+  <style>
+    /*
+     * 软件名称：车间生产排程与线边物料协同软件 V1.0
+     * 模块名称：现代浅色扁平化制造执行工作台样式表
+     * 版权声明：Copyright (c) 2026 李贵书 版权所有
+     */
+    :root {
+      --bg-page: #f4f6f9;
+      --bg-white: #ffffff;
+      --sidebar-bg: #182232;
+      --sidebar-active: #0d9488;
+      --primary: #0f766e;
+      --primary-light: #ccfbf1;
+      --indigo: #4338ca;
+      --amber: #d97706;
+      --danger: #dc2626;
+      --text-dark: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-dark);
+      font-size: 13.5px;
+    }
+
+    /* ==================== 登录遮罩层 ==================== */
+    .login-mask {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #0f172a 0%, #134e4a 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .login-card {
+      width: 430px;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 34px 32px;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
+    }
+    .login-tag {
+      display: inline-block;
+      background: var(--primary-light);
+      color: var(--primary);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 20px;
+      margin-bottom: 10px;
+    }
+    .login-card h1 { font-size: 20px; color: #0f172a; margin-bottom: 6px; }
+    .login-sub { font-size: 12px; color: var(--text-muted); margin-bottom: 22px; }
+    .field { margin-bottom: 15px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 5px; }
+    .field input, .input-ctrl, .select-ctrl {
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 8px 11px;
+      font-size: 13px;
+      background: #fff;
+      outline: none;
+    }
+    .field input:focus, .input-ctrl:focus, .select-ctrl:focus { border-color: var(--primary); }
+    .input-ctrl, .select-ctrl { width: auto; min-width: 150px; }
+
+    /* ==================== 按钮与标签 ==================== */
+    .btn {
+      border: none;
+      border-radius: 6px;
+      padding: 8px 15px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-teal { background: var(--primary); color: #fff; }
+    .btn-teal:hover { background: #115e59; }
+    .btn-indigo { background: var(--indigo); color: #fff; }
+    .btn-indigo:hover { background: #3730a3; }
+    .btn-light { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+    .btn-light:hover { background: #e2e8f0; }
+    .btn-sm { padding: 4px 10px; font-size: 12px; }
+    .btn-full { width: 100%; padding: 10px; font-size: 14px; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .b-green { background: #dcfce7; color: #15803d; }
+    .b-amber { background: #fef3c7; color: #b45309; }
+    .b-red { background: #fee2e2; color: #b91c1c; }
+    .b-blue { background: #e0e7ff; color: #3730a3; }
+    .b-gray { background: #f1f5f9; color: #475569; }
+
+    /* ==================== 左侧边栏主布局 ==================== */
+    .layout-root { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 245px;
+      background: var(--sidebar-bg);
+      color: #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    .brand-area {
+      padding: 20px 18px;
+      border-bottom: 1px solid #283548;
+    }
+    .brand-title { font-size: 15px; font-weight: 700; color: #fff; line-height: 1.4; }
+    .brand-ver {
+      display: inline-block;
+      margin-top: 6px;
+      font-size: 11px;
+      background: rgba(13, 148, 136, 0.25);
+      color: #5eead4;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    .menu-list { padding: 14px 10px; flex: 1; }
+    .menu-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      border-radius: 8px;
+      margin-bottom: 6px;
+      cursor: pointer;
+      color: #cbd5e1;
+      font-weight: 500;
+    }
+    .menu-item:hover { background: #243247; color: #fff; }
+    .menu-item.active { background: var(--sidebar-active); color: #fff; font-weight: 600; }
+    .sidebar-foot {
+      padding: 14px 16px;
+      border-top: 1px solid #283548;
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+
+    /* ==================== 右侧主工作台 ==================== */
+    .main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .header-bar {
+      background: var(--bg-white);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .header-left h2 { font-size: 16px; font-weight: 700; color: #0f172a; }
+    .header-left span { font-size: 12px; color: var(--text-muted); }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+
+    .content-body { padding: 20px 24px; flex: 1; }
+
+    /* KPI 统计条 */
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      background: var(--bg-white);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px 18px;
+    }
+    .stat-title { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+    .stat-num { font-size: 24px; font-weight: 700; color: #0f172a; }
+    .stat-sub { font-size: 11.5px; color: var(--primary); margin-top: 4px; }
+
+    /* 卡片容器与表格 */
+    .card {
+      background: var(--bg-white);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 14.5px;
+    }
+    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    table.mom-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.mom-table th, table.mom-table td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    table.mom-table th { background: #f8fafc; color: #475569; font-weight: 600; font-size: 12px; }
+    table.mom-table tbody tr:hover { background: #f8fafc; }
+
+    /* 产线排程甘特时间轴样式 */
+    .gantt-lane {
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 10px;
+      background: #fafbfc;
+      overflow: hidden;
+    }
+    .gantt-wc {
+      width: 220px;
+      padding: 12px 14px;
+      background: #f1f5f9;
+      border-right: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .gantt-track {
+      flex: 1;
+      padding: 10px 14px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .gantt-block {
+      background: #ecfdf5;
+      border: 1px solid #10b981;
+      border-left: 4px solid #059669;
+      border-radius: 5px;
+      padding: 7px 12px;
+      min-width: 220px;
+    }
+    .gantt-block.warn {
+      background: #fffbeb;
+      border-color: #f59e0b;
+      border-left-color: #d97706;
+    }
+
+    /* 模态弹窗 */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 900;
+    }
+    .modal-box {
+      background: #fff;
+      border-radius: 10px;
+      width: 540px;
+      max-width: 94vw;
+      padding: 22px 24px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .toast-bar {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #0f766e;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 6px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+      z-index: 1200;
+    }
+    .toast-bar.err { background: #dc2626; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <!-- ==================== 1. 登录窗口 ==================== -->
+  <div v-if="!currentUser" class="login-mask">
+    <div class="login-card">
+      <div class="login-tag">MOM · PRODUCTION & LINESIDE LOGISTICS</div>
+      <h1>车间生产排程与线边物料协同软件</h1>
+      <div class="login-sub">版本号：V1.0 | 遵循 ISA-95 制造运营管理与精益拉动规范</div>
+      <form @submit.prevent="handleLogin">
+        <div class="field">
+          <label>PMC/现场操作员账号</label>
+          <input v-model="loginForm.username" placeholder="请输入工号" required />
+        </div>
+        <div class="field">
+          <label>系统安全密码</label>
+          <input type="password" v-model="loginForm.password" placeholder="请输入密码" required />
+        </div>
+        <p v-if="loginError" style="color:#dc2626;font-size:12px;margin-bottom:10px;">{{ loginError }}</p>
+        <button type="submit" class="btn btn-teal btn-full">进 入 制 造 协 同 平 台</button>
+      </form>
+      <div style="margin-top:18px;text-align:center;font-size:11px;color:#94a3b8;">
+        ISA-95 制造运营与精益物流协同终端
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. 主工作台框架 ==================== -->
+  <div v-else class="layout-root">
+    <!-- 左侧边栏导航 -->
+    <aside class="sidebar">
+      <div class="brand-area">
+        <div class="brand-title">车间生产排程与线边物料协同软件</div>
+        <span class="brand-ver">系统版本：V1.0</span>
+      </div>
+      <div class="menu-list">
+        <div class="menu-item" :class="{ active: activeTab === 'schedule' }" @click="activeTab = 'schedule'">
+          <span>1. 有限能力排程与工单</span>
+          <span class="badge b-blue">{{ overview.orders.length }}</span>
+        </div>
+        <div class="menu-item" :class="{ active: activeTab === 'bom' }" @click="activeTab = 'bom'">
+          <span>2. 多层级BOM展开与齐套</span>
+        </div>
+        <div class="menu-item" :class="{ active: activeTab === 'lineside' }" @click="activeTab = 'lineside'">
+          <span>3. 线边库与看板拉动协同</span>
+          <span v-if="overview.pending_pull_count > 0" class="badge b-amber">{{ overview.pending_pull_count }}</span>
+        </div>
+        <div class="menu-item" :class="{ active: activeTab === 'shopfloor' }" @click="activeTab = 'shopfloor'">
+          <span>4. 扫码投料防错与报工</span>
+        </div>
+      </div>
+      <div class="sidebar-foot">
+        <div>产线协同状态：在线</div>
+        <div style="margin-top:4px;">当前班组：{{ currentUser.shift_group }}</div>
+      </div>
+    </aside>
+
+    <!-- 右侧内容区 -->
+    <div class="main-area">
+      <header class="header-bar">
+        <div class="header-left">
+          <h2>{{ tabTitles[activeTab] }}</h2>
+          <span>实时连接产线工作中心节拍模型与线边货架储位库存</span>
+        </div>
+        <div class="header-right">
+          <button class="btn btn-light btn-sm" @click="openAbout">关于软件</button>
+          <span style="font-size:12.5px;font-weight:600;">{{ currentUser.real_name }}</span>
+          <button class="btn btn-light btn-sm" @click="currentUser = null">注销</button>
+        </div>
+      </header>
+
+      <div class="content-body">
+        <!-- 顶部 4 个核心运营指标 -->
+        <div class="stat-row">
+          <div class="stat-card">
+            <div class="stat-title">在制与已排程工单总数</div>
+            <div class="stat-num">{{ overview.orders.length }} <span style="font-size:13px;font-weight:400;">张</span></div>
+            <div class="stat-sub">覆盖 {{ overview.work_centers.length }} 条核心装配/部装产线</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-title">工单物料齐套就绪率</div>
+            <div class="stat-num" style="color:#0f766e;">{{ kittingReadyRate }}%</div>
+            <div class="stat-sub">基于线边库可用净库存自动核算</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-title">线边库低于安全库存预警</div>
+            <div class="stat-num" :style="{ color: overview.low_stock_count > 0 ? '#dc2626' : '#0f766e' }">
+              {{ overview.low_stock_count }} <span style="font-size:13px;font-weight:400;">项</span>
+            </div>
+            <div class="stat-sub">触发看板拉动补料配送机制</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-title">待配送/在途拉动看板单</div>
+            <div class="stat-num" style="color:#d97706;">{{ overview.pending_pull_count }} <span style="font-size:13px;font-weight:400;">单</span></div>
+            <div class="stat-sub">仓库至线边储位准时配送监控</div>
+          </div>
+        </div>
+
+        <!-- ========== 视图 1：有限能力排程与工单 ========== -->
+        <div v-if="activeTab === 'schedule'">
+          <div class="card">
+            <div class="card-head">
+              <span>产线工作中心有限能力排程甘特看板 (Finite Capacity Gantt)</span>
+              <div class="toolbar">
+                <button class="btn btn-indigo btn-sm" @click="runAutoSchedule">⚡ 执行有限能力自动顺排</button>
+                <button class="btn btn-teal btn-sm" @click="showNewWoModal = true">+ 下达新生产工单</button>
+              </div>
+            </div>
+            <div v-for="wc in overview.work_centers" :key="wc.wc_code" class="gantt-lane">
+              <div class="gantt-wc">
+                <div style="font-weight:700;color:#0f172a;">{{ wc.wc_name }}</div>
+                <div style="font-size:11.5px;color:#64748b;margin-top:3px;">
+                  编号：{{ wc.wc_code }} | 标准节拍：{{ wc.std_cycle_sec }}秒/件
+                </div>
+              </div>
+              <div class="gantt-track">
+                <div
+                  v-for="wo in ordersByWc(wc.wc_code)"
+                  :key="wo.wo_no"
+                  class="gantt-block"
+                  :class="{ warn: wo.kitting_status !== '齐套就绪' }"
+                >
+                  <div style="font-weight:700;font-size:12.5px;">
+                    {{ wo.wo_no }} · {{ wo.product_name }} ({{ wo.completed_qty }}/{{ wo.plan_qty }})
+                  </div>
+                  <div style="font-size:11px;color:#475569;margin-top:3px;">
+                    时段：{{ wo.plan_start_time }} ~ {{ wo.plan_end_time }}
+                  </div>
+                  <div style="margin-top:4px;">
+                    <span class="badge" :class="wo.kitting_status === '齐套就绪' ? 'b-green' : 'b-amber'">
+                      {{ wo.kitting_status }}
+                    </span>
+                    <span class="badge b-blue" style="margin-left:5px;">{{ wo.wo_status }}</span>
+                  </div>
+                </div>
+                <div v-if="ordersByWc(wc.wc_code).length === 0" style="color:#94a3b8;font-size:12px;">
+                  当前工作中心暂无排程工单
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><span>车间生产工单主控台账</span></div>
+            <table class="mom-table">
+              <thead>
+                <tr>
+                  <th>工单编号</th>
+                  <th>产品编码与名称</th>
+                  <th>分配工作中心</th>
+                  <th>优先级</th>
+                  <th>计划/完工数量</th>
+                  <th>计划排程起止时间</th>
+                  <th>齐套状态</th>
+                  <th>工单状态</th>
+                  <th>协同操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="wo in overview.orders" :key="wo.wo_no">
+                  <td><strong>{{ wo.wo_no }}</strong></td>
+                  <td>{{ wo.product_code }} - {{ wo.product_name }}</td>
+                  <td>{{ wo.wc_name }}</td>
+                  <td>
+                    <span class="badge" :class="wo.priority_level === 1 ? 'b-red' : 'b-gray'">
+                      {{ wo.priority_level === 1 ? 'P1-加急' : (wo.priority_level === 2 ? 'P2-正常' : 'P3-常规') }}
+                    </span>
+                  </td>
+                  <td><strong>{{ wo.completed_qty }}</strong> / {{ wo.plan_qty }}</td>
+                  <td>{{ wo.plan_start_time }} ~ {{ wo.plan_end_time }}</td>
+                  <td>
+                    <span class="badge" :class="wo.kitting_status === '齐套就绪' ? 'b-green' : (wo.kitting_status === '部分缺料' ? 'b-red' : 'b-gray')">
+                      {{ wo.kitting_status }}
+                    </span>
+                  </td>
+                  <td><span class="badge b-blue">{{ wo.wo_status }}</span></td>
+                  <td>
+                    <button class="btn btn-light btn-sm" @click="inspectKitting(wo.wo_no)">齐套校验</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ========== 视图 2：多层级 BOM 展开与齐套性校验 ========== -->
+        <div v-if="activeTab === 'bom'">
+          <div class="card">
+            <div class="card-head">
+              <span>多层级产品物料清单 (Multi-Level BOM) 递归展开与毛需求核算</span>
+              <div class="toolbar">
+                <select v-model="bomQuery.product_code" class="select-ctrl">
+                  <option value="FG-3001">FG-3001 智能伺服电动执行器</option>
+                  <option value="FG-3002">FG-3002 工业比例调节阀总成</option>
+                  <option value="SFG-201">SFG-201 精密行星减速箱组件</option>
+                </select>
+                <input type="number" v-model.number="bomQuery.qty" min="1" class="input-ctrl" style="width:110px;" />
+                <button class="btn btn-teal btn-sm" @click="loadBomTree">递归展开 BOM</button>
+              </div>
+            </div>
+            <table class="mom-table">
+              <thead>
+                <tr>
+                  <th>BOM层级</th>
+                  <th>子件物料编码</th>
+                  <th>物料名称与规格</th>
+                  <th>物料属性</th>
+                  <th>投料工序</th>
+                  <th>单耗定额</th>
+                  <th>工艺损耗率</th>
+                  <th>含损耗总需求量</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="node in flatBomNodes" :key="node.mat_code + '-' + node.level">
+                  <td><span class="badge b-indigo" style="background:#e0e7ff;color:#3730a3;">L{{ node.level }} 层级</span></td>
+                  <td :style="{ paddingLeft: (node.level * 16) + 'px' }">
+                    <strong>{{ node.level > 1 ? '└─ ' : '' }}{{ node.mat_code }}</strong>
+                  </td>
+                  <td>{{ node.mat_name }} ({{ node.mat_spec }})</td>
+                  <td>{{ node.mat_type }}</td>
+                  <td>{{ node.process_step }}</td>
+                  <td>{{ node.qty_per_unit }} {{ node.unit }}</td>
+                  <td>{{ node.scrap_rate_pct }}%</td>
+                  <td style="color:#0f766e;"><strong>{{ node.required_qty }} {{ node.unit }}</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card" v-if="kittingReport">
+            <div class="card-head">
+              <span>工单 [{{ kittingReport.work_order.wo_no }}] 线边库齐套性检查报告 (剩余待产：{{ kittingReport.remain_qty }} 台/套)</span>
+              <span class="badge" :class="kittingReport.kitting_status === '齐套就绪' ? 'b-green' : 'b-red'">
+                结论：{{ kittingReport.kitting_status }}
+              </span>
+            </div>
+            <table class="mom-table">
+              <thead>
+                <tr>
+                  <th>子件编码</th>
+                  <th>物料名称</th>
+                  <th>目标线边储位</th>
+                  <th>工单净需求</th>
+                  <th>线边可用库存</th>
+                  <th>缺料数量</th>
+                  <th>齐套判定</th>
+                  <th>一键拉动</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="c in kittingReport.checklist" :key="c.mat_code">
+                  <td><strong>{{ c.mat_code }}</strong></td>
+                  <td>{{ c.mat_name }}</td>
+                  <td>{{ c.bin_location }}</td>
+                  <td>{{ c.required_qty }} {{ c.unit }}</td>
+                  <td>{{ c.available_qty }} {{ c.unit }}</td>
+                  <td :style="{ color: c.shortage_qty > 0 ? '#dc2626' : '#64748b' }">
+                    <strong>{{ c.shortage_qty }}</strong>
+                  </td>
+                  <td>
+                    <span class="badge" :class="c.shortage_qty === 0 ? 'b-green' : 'b-red'">{{ c.kitting_flag }}</span>
+                  </td>
+                  <td>
+                    <button
+                      v-if="c.shortage_qty > 0"
+                      class="btn btn-teal btn-sm"
+                      @click="triggerPullOrder(kittingReport.work_order, c)"
+                    >
+                      发起看板补料 ({{ c.shortage_qty }})
+                    </button>
+                    <span v-else style="color:#94a3b8;font-size:12px;">无需补料</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ========== 视图 3：线边库库存与看板拉动协同 ========== -->
+        <div v-if="activeTab === 'lineside'">
+          <div class="card">
+            <div class="card-head"><span>车间线边库实时储位库存台账 (Lineside Inventory)</span></div>
+            <table class="mom-table">
+              <thead>
+                <tr>
+                  <th>线边储位</th>
+                  <th>所属工作中心</th>
+                  <th>物料编码</th>
+                  <th>物料名称与规格</th>
+                  <th>供应商批次号</th>
+                  <th>当前在库量</th>
+                  <th>安全库存阈值</th>
+                  <th>水位状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="inv in linesideInventory" :key="inv.inv_id">
+                  <td><strong>{{ inv.bin_location }}</strong></td>
+                  <td>{{ inv.wc_name }}</td>
+                  <td>{{ inv.mat_code }}</td>
+                  <td>{{ inv.mat_name }} ({{ inv.mat_spec }})</td>
+                  <td>{{ inv.lot_no }}</td>
+                  <td><strong>{{ inv.on_hand_qty }}</strong> {{ inv.unit }}</td>
+                  <td>{{ inv.safety_stock }} {{ inv.unit }}</td>
+                  <td>
+                    <span class="badge" :class="inv.on_hand_qty < inv.safety_stock ? 'b-red' : 'b-green'">
+                      {{ inv.on_hand_qty < inv.safety_stock ? '低于安全水位' : '库存充足' }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><span>线边物流看板拉动补料配送单 (Kanban Pull Orders)</span></div>
+            <table class="mom-table">
+              <thead>
+                <tr>
+                  <th>拉动单号</th>
+                  <th>关联工单</th>
+                  <th>配送目标产线/储位</th>
+                  <th>需求物料</th>
+                  <th>请求补料数量</th>
+                  <th>发起时间</th>
+                  <th>配送状态</th>
+                  <th>收料确认</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="p in pullOrders" :key="p.pull_id">
+                  <td><strong>{{ p.pull_id }}</strong></td>
+                  <td>{{ p.wo_no }}</td>
+                  <td>{{ p.wc_name }} / <strong>{{ p.target_bin }}</strong></td>
+                  <td>{{ p.mat_code }} - {{ p.mat_name }}</td>
+                  <td><strong>{{ p.request_qty }}</strong> {{ p.unit }}</td>
+                  <td>{{ p.create_time }}</td>
+                  <td>
+                    <span class="badge" :class="p.pull_status === '已上架' ? 'b-green' : 'b-amber'">{{ p.pull_status }}</span>
+                  </td>
+                  <td>
+                    <button v-if="p.pull_status !== '已上架'" class="btn btn-teal btn-sm" @click="confirmPullReceive(p.pull_id)">
+                      确认收料上架
+                    </button>
+                    <span v-else style="color:#64748b;font-size:12px;">{{ p.finish_time }} 已入库</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ========== 视图 4：现场扫码投料防错与工序报工 ========== -->
+        <div v-if="activeTab === 'shopfloor'">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><span>上料防错校验终端 (Poka-Yoke 扫码投料)</span></div>
+              <form @submit.prevent="submitFeedVerify">
+                <div class="field">
+                  <label>选择当前执行生产工单</label>
+                  <select v-model="feedForm.wo_no" class="select-ctrl" style="width:100%;">
+                    <option v-for="wo in overview.orders" :key="wo.wo_no" :value="wo.wo_no">
+                      {{ wo.wo_no }} ({{ wo.product_code }} - {{ wo.product_name }})
+                    </option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>扫描物料条码 (尝试输入非BOM物料如 RAW-102 可触发防错拦截)</label>
+                  <select v-model="feedForm.mat_code" class="select-ctrl" style="width:100%;">
+                    <option v-for="m in overview.materials" :key="m.mat_code" :value="m.mat_code">
+                      {{ m.mat_code }} - {{ m.mat_name }}
+                    </option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>本次投料数量</label>
+                  <input type="number" v-model.number="feedForm.feed_qty" min="1" required />
+                </div>
+                <button type="submit" class="btn btn-teal">执行 BOM 匹配校验与扣料</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><span>车间工序完工报工终端</span></div>
+              <form @submit.prevent="submitOutputReport">
+                <div class="field">
+                  <label>选择报工生产工单</label>
+                  <select v-model="reportForm.wo_no" class="select-ctrl" style="width:100%;">
+                    <option v-for="wo in overview.orders" :key="wo.wo_no" :value="wo.wo_no">
+                      {{ wo.wo_no }} (已完工 {{ wo.completed_qty }} / 计划 {{ wo.plan_qty }})
+                    </option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>本次终检合格报工数量</label>
+                  <input type="number" v-model.number="reportForm.report_qty" min="1" required />
+                </div>
+                <button type="submit" class="btn btn-indigo">提交工序完工报工</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><span>现场投料防错校验与报工追踪流水日志</span></div>
+            <table class="mom-table">
+              <thead>
+                <tr>
+                  <th>流水ID</th>
+                  <th>关联工单</th>
+                  <th>执行动作类型</th>
+                  <th>物料批次 / 工序节点</th>
+                  <th>数量</th>
+                  <th>系统防错判定结果</th>
+                  <th>操作员</th>
+                  <th>记录时间</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="log in shopfloorLogs" :key="log.log_id">
+                  <td>#{{ log.log_id }}</td>
+                  <td><strong>{{ log.wo_no }}</strong></td>
+                  <td>{{ log.action_type }}</td>
+                  <td>{{ log.mat_or_step }}</td>
+                  <td>{{ log.qty }}</td>
+                  <td>
+                    <span class="badge" :class="log.verify_result === '校验通过' ? 'b-green' : 'b-red'">
+                      {{ log.verify_result }}
+                    </span>
+                  </td>
+                  <td>{{ log.operator_name }}</td>
+                  <td>{{ log.log_time }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 3. 模态弹窗组 ==================== -->
+  <!-- 新增工单弹窗 -->
+  <div v-if="showNewWoModal" class="modal-overlay">
+    <div class="modal-box">
+      <h3 style="margin-bottom:14px;">下达新车间生产工单</h3>
+      <form @submit.prevent="createWorkOrder">
+        <div class="grid-2">
+          <div class="field">
+            <label>工单编号</label>
+            <input v-model="newWo.wo_no" required />
+          </div>
+          <div class="field">
+            <label>目标产品</label>
+            <select v-model="newWo.product_code" class="select-ctrl" style="width:100%;">
+              <option value="FG-3001">FG-3001 智能伺服电动执行器</option>
+              <option value="FG-3002">FG-3002 工业比例调节阀总成</option>
+              <option value="SFG-201">SFG-201 精密行星减速箱组件</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>分配产线工作中心</label>
+            <select v-model="newWo.wc_code" class="select-ctrl" style="width:100%;">
+              <option value="WC-ASM-01">WC-ASM-01 总装一产线</option>
+              <option value="WC-ASM-02">WC-ASM-02 总装二产线</option>
+              <option value="WC-SUB-01">WC-SUB-01 精密部装单元</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>计划生产数量</label>
+            <input type="number" v-model.number="newWo.plan_qty" min="1" required />
+          </div>
+          <div class="field">
+            <label>排程优先级</label>
+            <select v-model.number="newWo.priority_level" class="select-ctrl" style="width:100%;">
+              <option :value="1">P1 - 加急插单</option>
+              <option :value="2">P2 - 正常计划</option>
+              <option :value="3">P3 - 常规备库</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>期望开工时间</label>
+            <input v-model="newWo.plan_start_time" required />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;">
+          <button type="button" class="btn btn-light" @click="showNewWoModal = false">取消</button>
+          <button type="submit" class="btn btn-teal">保存并加入排程池</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 关于软件弹窗 -->
+  <div v-if="aboutInfo" class="modal-overlay">
+    <div class="modal-box" style="width:450px;">
+      <h3 style="margin-bottom:12px;">关于本软件</h3>
+      <p style="margin-bottom:8px;"><strong>软件名称：</strong>{{ aboutInfo.full_title }}</p>
+      <p style="margin-bottom:8px;"><strong>发布版本：</strong>{{ aboutInfo.version }} (正式版)</p>
+      <p style="margin-bottom:8px;"><strong>功能定位：</strong>车间有限能力排程、多层级BOM齐套校验与线边看板协同</p>
+      <p style="margin-bottom:14px;"><strong>参考标准：</strong>{{ aboutInfo.standard_ref }}</p>
+      <div style="text-align:right;">
+        <button class="btn btn-teal" @click="aboutInfo = null">确 定</button>
+      </div>
+    </div>
+  </div>
+
+  <div v-if="toast.show" class="toast-bar" :class="{ err: toast.isErr }">{{ toast.msg }}</div>
+</div>
+
+<script>
+const { createApp } = Vue;
+
+createApp({
+  data() {
+    return {
+      currentUser: null,
+      loginForm: { username: "mom_planner", password: "123456" },
+      loginError: "",
+      activeTab: "schedule",
+      tabTitles: {
+        schedule: "车间有限能力排程与生产工单总控",
+        bom: "多层级 BOM 树形递归展开与线边齐套性校验",
+        lineside: "线边库储位库存监控与看板拉动配送协同",
+        shopfloor: "现场扫码上料防错 (Poka-Yoke) 与工序完工报工"
+      },
+      overview: { orders: [], work_centers: [], materials: [], low_stock_count: 0, pending_pull_count: 0 },
+      bomQuery: { product_code: "FG-3001", qty: 100 },
+      bomTree: [],
+      kittingReport: null,
+      linesideInventory: [],
+      pullOrders: [],
+      shopfloorLogs: [],
+      feedForm: { wo_no: "WO-202611-01", mat_code: "SFG-201", feed_qty: 10 },
+      reportForm: { wo_no: "WO-202611-01", report_qty: 15 },
+      showNewWoModal: false,
+      newWo: {
+        wo_no: "WO-202611-06",
+        product_code: "FG-3001",
+        wc_code: "WC-ASM-01",
+        plan_qty: 80,
+        priority_level: 1,
+        plan_start_time: "2026-12-01 08:00",
+        plan_end_time: "2026-12-01 12:30"
+      },
+      aboutInfo: null,
+      toast: { show: false, msg: "", isErr: false }
+    };
+  },
+  computed: {
+    kittingReadyRate() {
+      if (!this.overview.orders.length) return 100;
+      const ready = this.overview.orders.filter(o => o.kitting_status === "齐套就绪").length;
+      return Math.round((ready / this.overview.orders.length) * 100);
+    },
+    flatBomNodes() {
+      const result = [];
+      const walk = (nodes) => {
+        for (const n of nodes) {
+          result.push(n);
+          if (n.children && n.children.length) walk(n.children);
+        }
+      };
+      walk(this.bomTree);
+      return result;
+    }
+  },
+  methods: {
+    notify(msg, isErr = false) {
+      this.toast = { show: true, msg, isErr };
+      setTimeout(() => { this.toast.show = false; }, 3200);
+    },
+    async request(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        ...opts
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "操作失败");
+      return data;
+    },
+    async handleLogin() {
+      this.loginError = "";
+      try {
+        const res = await this.request("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify(this.loginForm)
+        });
+        this.currentUser = res.user;
+        await this.refreshAll();
+        this.notify("登录成功，已同步车间排程与线边库存数据");
+      } catch (e) {
+        this.loginError = e.message;
+      }
+    },
+    ordersByWc(wcCode) {
+      return this.overview.orders.filter(o => o.wc_code === wcCode);
+    },
+    async refreshAll() {
+      this.overview = await this.request("/api/overview");
+      await this.loadBomTree();
+      const invRes = await this.request("/api/lineside/inventory");
+      this.linesideInventory = invRes.items;
+      const pullRes = await this.request("/api/lineside/pulls");
+      this.pullOrders = pullRes.items;
+      const logRes = await this.request("/api/shopfloor/logs");
+      this.shopfloorLogs = logRes.items;
+      if (!this.kittingReport) {
+        this.kittingReport = await this.request("/api/work-orders/WO-202611-02/kitting");
+      }
+    },
+    async runAutoSchedule() {
+      const res = await this.request("/api/schedule/auto-run", {
+        method: "POST",
+        body: JSON.stringify({ base_start: "2026-11-30 08:00" })
+      });
+      await this.refreshAll();
+      this.notify(`有限能力排程完成，已优化 ${res.scheduled_count} 张工单时间轴`);
+    },
+    async createWorkOrder() {
+      try {
+        await this.request("/api/work-orders", {
+          method: "POST",
+          body: JSON.stringify(this.newWo)
+        });
+        this.showNewWoModal = false;
+        await this.refreshAll();
+        this.notify(`生产工单 ${this.newWo.wo_no} 已创建`);
+      } catch (e) {
+        this.notify(e.message, true);
+      }
+    },
+    async loadBomTree() {
+      const res = await this.request(`/api/bom/tree?product_code=${this.bomQuery.product_code}&qty=${this.bomQuery.qty}`);
+      this.bomTree = res.tree;
+    },
+    async inspectKitting(woNo) {
+      this.kittingReport = await this.request(`/api/work-orders/${woNo}/kitting`);
+      this.activeTab = "bom";
+      await this.refreshAll();
+      this.notify(`已完成工单 ${woNo} 线边库齐套性校验`);
+    },
+    async triggerPullOrder(wo, item) {
+      const res = await this.request("/api/lineside/pulls", {
+        method: "POST",
+        body: JSON.stringify({
+          wo_no: wo.wo_no,
+          wc_code: wo.wc_code,
+          mat_code: item.mat_code,
+          request_qty: item.shortage_qty,
+          target_bin: item.bin_location
+        })
+      });
+      await this.refreshAll();
+      this.notify(`看板补料单 ${res.pull_id} 已下发至仓库配送队列`);
+    },
+    async confirmPullReceive(pullId) {
+      await this.request(`/api/lineside/pulls/${pullId}/receive`, { method: "POST" });
+      await this.refreshAll();
+      this.notify(`拉动单 ${pullId} 已确认收料上架，线边库存已同步增加`);
+    },
+    async submitFeedVerify() {
+      try {
+        const res = await this.request("/api/shopfloor/verify-feed", {
+          method: "POST",
+          body: JSON.stringify({
+            ...this.feedForm,
+            operator_name: this.currentUser.real_name.split("（")[0]
+          })
+        });
+        await this.refreshAll();
+        this.notify(res.message);
+      } catch (e) {
+        await this.refreshAll();
+        this.notify(e.message, true);
+      }
+    },
+    async submitOutputReport() {
+      const res = await this.request("/api/shopfloor/report-output", {
+        method: "POST",
+        body: JSON.stringify({
+          ...this.reportForm,
+          operator_name: this.currentUser.real_name.split("（")[0]
+        })
+      });
+      await this.refreshAll();
+      this.notify(`工序报工成功，当前累计完工 ${res.completed_qty} 件 (${res.wo_status})`);
+    },
+    async openAbout() {
+      this.aboutInfo = await this.request("/api/system/about");
+    }
+  }
+}).mount("#app");
+</script>
+</body>
+</html>
